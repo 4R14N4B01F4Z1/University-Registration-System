@@ -1,262 +1,386 @@
 
 #include "UniversitySystem.h"
-#include "UniversityError.h"
+
+#include "OperationError.h"
+#include "NotFoundError.h"
+#include "InvalidInputError.h"
+
+#include <iostream>
 
 using namespace std;
 
 // Constructor
 UniversitySystem::UniversitySystem()
-{
-
-    studentCount = 0;
-    sectionCount = 0;
+    : students(new Student[10]),
+      studentCount(0),
+      capacity(10),
+      sectionCount(0),
+      boysDormitory("Lavizan-Boys", Gender::Male, 20),
+      girlsDormitory("Lavizan-Girls", Gender::Female, 20) {
 
     majors[0] = Major(11, "Computer Engineering", 40);
     majors[1] = Major(12, "Electrical Engineering", 40);
     majors[2] = Major(13, "Mechanical Engineering", 30);
 }
 
-// Find Major
-Major* UniversitySystem::findMajorByCode(int majorCode)
-{
-    for (int i = 0; i < 3; i++)
-    {
-        if (majors[i].getCode() == majorCode)
-        {
-            return &majors[i];
+// Copy Constructor
+UniversitySystem::UniversitySystem(const UniversitySystem& other)
+    : students(new Student[other.capacity]),
+      studentCount(other.studentCount),
+      capacity(other.capacity),
+      sectionCount(other.sectionCount),
+      boysDormitory(other.boysDormitory),
+      girlsDormitory(other.girlsDormitory) {
+
+    try {
+        for (int i = 0; i < studentCount; i++) {
+            students[i] = other.students[i];
         }
+
+        for (int i = 0; i < 3; i++) {
+            majors[i] = other.majors[i];
+        }
+
+        for (int i = 0; i < 6; i++) {
+            sections[i] = other.sections[i];
+        }
+    }
+    catch (...) {
+        delete[] students;
+        throw;
+    }
+}
+
+// Copy Assignment Operator
+UniversitySystem& UniversitySystem::operator=(const UniversitySystem& other) {
+
+    if (this == &other)
+        return *this;
+
+    Student* newStudents = new Student[other.capacity];
+
+    try {
+        for (int i = 0; i < other.studentCount; i++) {
+            newStudents[i] = other.students[i];
+        }
+    }
+    catch (...) {
+        delete[] newStudents;
+        throw;
+    }
+
+    // Copy other members
+    for (int i = 0; i < 3; i++) {
+        majors[i] = other.majors[i];
+    }
+
+    for (int i = 0; i < 6; i++) {
+        sections[i] = other.sections[i];
+    }
+
+    boysDormitory = other.boysDormitory;
+    girlsDormitory = other.girlsDormitory;
+
+    delete[] students;
+
+    students = newStudents;
+    capacity = other.capacity;
+    studentCount = other.studentCount;
+    sectionCount = other.sectionCount;
+
+    return *this;
+}
+
+// Destructor
+UniversitySystem::~UniversitySystem() {
+    delete[] students;
+}
+
+// Resize Dynamic Array
+void UniversitySystem::resizeStudents() {
+
+    if (studentCount < capacity)
+        return;
+
+    int newCapacity = capacity * 2;
+
+    Student* newStudents = new Student[newCapacity];
+
+    try {
+        for (int i = 0; i < studentCount; i++) {
+            newStudents[i] = students[i];
+        }
+    }
+    catch (...) {
+        delete[] newStudents;
+        throw;
+    }
+
+    delete[] students;
+
+    students = newStudents;
+    capacity = newCapacity;
+}
+
+// Find Student by National ID
+Student* UniversitySystem::findStudentByNationalId(
+    const string& nationalId) {
+
+    for (int i = 0; i < studentCount; i++) {
+        if (students[i].getNationalId() == nationalId)
+            return &students[i];
     }
 
     return nullptr;
 }
 
-// Find Student
-Student* UniversitySystem::findStudentByNationalId(
-    const string& nationalId
-) {
+// Find Major by Code
+Major* UniversitySystem::findMajorByCode(int majorCode) {
 
-    for (int i = 0; i < studentCount; i++)
-    {
-        if (students[i].getNationalId() == nationalId)
-        {
-            return &students[i];
-        }
+    for (int i = 0; i < 3; i++) {
+        if (majors[i].getCode() == majorCode)
+            return &majors[i];
     }
 
     return nullptr;
 }
 
 // Register Student
-void UniversitySystem::registerStudent(
-    const Student& student
-) {
+void UniversitySystem::registerStudent(const Student& student) {
 
-    // Check Maximum Students
-    if (studentCount >= 100)
-    {
-        throw UniversityError("University capacity is full");
+    if (student.getStatus() != Status::Registered) {
+        throw OperationError("Student status is not Registered.");
     }
 
-    // Check Duplicate National ID
-    if (findStudentByNationalId(student.getNationalId()) != nullptr)
-    {
-        throw UniversityError("Duplicate National ID");
+    if (findStudentByNationalId(student.getNationalId()) != nullptr) {
+        throw OperationError("Student already exists.");
     }
 
-    // Validate Student
-    student.validateOrThrow();
+    string errorMessage;
 
-    // Find Major
+    if (!student.validate(errorMessage)) {
+        throw InvalidInputError(errorMessage);
+    }
+
     Major* major = findMajorByCode(student.getMajorCode());
 
-    if (major == nullptr)
-    {
-        throw UniversityError("Major not found");
+    if (major == nullptr) {
+        throw NotFoundError("Major not found.");
     }
 
-    // Check Major Capacity
-    if (!major->addStudent())
-    {
-        throw UniversityError("Major capacity is full");
+    if (major->isFull()) {
+        throw OperationError("Major capacity is full.");
     }
 
-    // Add Student
-    students[studentCount] = student;
+    resizeStudents();
+
+    major->addStudent();
+
+    try {
+        students[studentCount] = student;
+    }
+    catch (...) {
+        major->removeStudent();
+        throw;
+    }
+
     studentCount++;
 }
 
-void UniversitySystem::confirmStudent(const string& nationalId)
-{
+// Confirm Student
+void UniversitySystem::confirmStudent(const string& nationalId) {
+
     Student* student = findStudentByNationalId(nationalId);
 
-    if (student == nullptr)
-    {
-        throw UniversityError("Student not found");
+    if (student == nullptr) {
+        throw NotFoundError("Student not found.");
     }
 
     student->confirm();
 }
 
-void UniversitySystem::rejectStudent(const string& nationalId)
-{
+// Reject Student
+void UniversitySystem::rejectStudent(const string& nationalId) {
+
     Student* student = findStudentByNationalId(nationalId);
 
-    if (student == nullptr)
-    {
-        throw UniversityError("Student not found");
+    if (student == nullptr) {
+        throw NotFoundError("Student not found.");
     }
+
+    if (student->getStatus() == Status::Rejected) {
+        throw OperationError("Student is already rejected.");
+    }
+
+    int majorCode = student->getMajorCode();
 
     student->reject();
 
-    Major* major = findMajorByCode(student->getMajorCode());
+    Major* major = findMajorByCode(majorCode);
 
-    if (major != nullptr)
-    {
+    if (major != nullptr) {
         major->removeStudent();
     }
 }
 
-// Get Student Count
-int UniversitySystem::getStudentCount() const
-{
-    return studentCount;
-}
-
-// Get Section Count
-int UniversitySystem::getSectionCount() const
-{
-    return sectionCount;
-}
-
-
+// Find Student (Const)
 const Student* UniversitySystem::findStudent(
-    const string& nationalId
-) const
-{
-    for (int i = 0; i < studentCount; i++)
-    {
+    const string& nationalId) const {
+
+    for (int i = 0; i < studentCount; i++) {
         if (students[i].getNationalId() == nationalId)
-        {
             return &students[i];
-        }
     }
 
     return nullptr;
 }
 
-void UniversitySystem::printStudents(ostream& out) const
-{
-    for (int i = 0; i < studentCount; i++)
-    {
-        out << students[i] << '\n';
-    }
-}
+// Group Students into Sections
+void UniversitySystem::groupStudents() {
 
-void UniversitySystem::printMajorReports(ostream& out) const
-{
-    for (int i = 0; i < 3; i++)
-    {
-        int confirmedCount = 0;
-        int rankSum = 0;
-        int bestRank = 0;
-
-        for (int j = 0; j < studentCount; j++)
-        {
-            if (students[j].getMajorCode() == majors[i].getCode() &&
-                students[j].getStatus() == Status::Confirmed)
-            {
-
-                confirmedCount++;
-                rankSum += students[j].getRank();
-
-                if (bestRank == 0 || students[j].getRank() < bestRank)
-                    {
-                    bestRank = students[j].getRank();
-                    }
-            }
-        }
-
-        out << "\nMajor: " << majors[i].getName() << '\n';
-        out << "Confirmed Students: " << confirmedCount << '\n';
-
-        if (confirmedCount > 0)
-        {
-            double averageRank =
-                static_cast<double>(rankSum) / confirmedCount;
-
-            out << "Average Rank: " << averageRank << '\n';
-            out << "Best Rank: " << bestRank << '\n';
-        }
-        else
-        {
-            out << "Average Rank: 0\n";
-            out << "Best Rank: 0\n";
-        }
-    }
-}
-
-
-void UniversitySystem::groupStudents()
-{
     sectionCount = 0;
 
-    for (int m = 0; m < 3; m++)
-    {
+    for (int i = 0; i < 6; i++) {
+        sections[i] = Section();
+    }
 
-        Student sortedStudents[100];
-        int count = 0;
+    Student* selected = new Student[studentCount];
 
-        // Collect confirmed students of this major
-        for (int i = 0; i < studentCount; i++)
-        {
-            if (students[i].getMajorCode() == majors[m].getCode() &&
-                students[i].getStatus() == Status::Confirmed)
-            {
+    try {
+        for (int m = 0; m < 3; m++) {
 
-                sortedStudents[count] = students[i];
-                count++;
+            int majorCode = majors[m].getCode();
+            int count = 0;
+
+            for (int i = 0; i < studentCount; i++) {
+
+                if (students[i].getStatus() == Status::Confirmed &&
+                    students[i].getMajorCode() == majorCode) {
+
+                    selected[count] = students[i];
+                    count++;
+                }
+            }
+
+            // Sort by rank
+            for (int i = 0; i < count - 1; i++) {
+                for (int j = 0; j < count - i - 1; j++) {
+
+                    if (selected[j + 1] < selected[j]) {
+                        Student temp = selected[j];
+                        selected[j] = selected[j + 1];
+                        selected[j + 1] = temp;
+                    }
+                }
+            }
+
+            if (count == 0)
+                continue;
+
+            int requiredSections = (count + 19) / 20;
+
+            for (int i = 0; i < requiredSections; i++) {
+
+                sections[sectionCount] =
+                    Section(sectionCount + 1, majorCode);
+
+                sectionCount++;
+            }
+
+            int firstSection = sectionCount - requiredSections;
+
+            for (int i = 0; i < count; i++) {
+
+                int sectionIndex =
+                    firstSection + (i % requiredSections);
+
+                sections[sectionIndex] += selected[i];
             }
         }
+    }
+    catch (...) {
+        delete[] selected;
+        throw;
+    }
 
-        // Sort students by rank (ascending)
-        for (int i = 0; i < count - 1; i++)
-        {
-            for (int j = 0; j < count - i - 1; j++)
-            {
-                if (sortedStudents[j + 1] < sortedStudents[j])
-                {
-                    Student temp = sortedStudents[j];
-                    sortedStudents[j] = sortedStudents[j + 1];
-                    sortedStudents[j + 1] = temp;
+    delete[] selected;
+}
+
+// Assign Dormitories
+void UniversitySystem::assignDormitories() {
+
+    boysDormitory.assignStudents(students, studentCount);
+
+    girlsDormitory.assignStudents(students, studentCount);
+}
+
+// Print Dormitory Reports
+void UniversitySystem::printDormitoryReports() const {
+
+    boysDormitory.printReport();
+
+    girlsDormitory.printReport();
+}
+
+// Print Students
+void UniversitySystem::printStudents(ostream& out) const {
+
+    out << "\nRegistered Students:\n";
+
+    for (int i = 0; i < studentCount; i++) {
+        out << students[i] << endl;
+    }
+}
+
+// Print Major Reports
+void UniversitySystem::printMajorReports(ostream& out) const {
+
+    out << "\nMajor Reports:\n";
+
+    for (int m = 0; m < 3; m++) {
+
+        int count = 0;
+        int totalRank = 0;
+        int bestRank = 0;
+
+        for (int i = 0; i < studentCount; i++) {
+
+            if (students[i].getMajorCode() == majors[m].getCode() &&
+                students[i].getStatus() == Status::Confirmed) {
+
+                count++;
+                totalRank += students[i].getRank();
+
+                if (bestRank == 0 ||
+                    students[i].getRank() < bestRank) {
+
+                    bestRank = students[i].getRank();
                 }
             }
         }
 
-        // Calculate required sections
-        int groupsNeeded = (count + 19) / 20;
+        out << "\nMajor: " << majors[m].getName() << endl;
+        out << "Confirmed Students: " << count << endl;
 
-        if (groupsNeeded == 0)
-        {
-            continue;
+        if (count > 0) {
+            out << "Average Rank: "
+                << static_cast<double>(totalRank) / count << endl;
+
+            out << "Best Rank: " << bestRank << endl;
         }
-
-        int baseIndex = sectionCount;
-
-        // Create sections
-        for (int i = 0; i < groupsNeeded; i++)
-        {
-            sections[sectionCount] =
-                Section(sectionCount + 1, majors[m].getCode());
-
-            sectionCount++;
-        }
-
-        // Distribute students in round-robin order
-        for (int i = 0; i < count; i++)
-        {
-            int targetSection = baseIndex + (i % groupsNeeded);
-            sections[targetSection] += sortedStudents[i];
+        else {
+            out << "Average Rank: 0" << endl;
+            out << "Best Rank: 0" << endl;
         }
     }
 }
 
+// Get Student Count
+int UniversitySystem::getStudentCount() const {
+    return studentCount;
+}
+
+// Get Section Count
+int UniversitySystem::getSectionCount() const {
+    return sectionCount;
+}
