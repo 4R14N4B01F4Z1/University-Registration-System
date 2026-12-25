@@ -1,28 +1,25 @@
-
 #include "Student.h"
+#include "Document.h"
 #include "UniversityError.h"
 
 #include <iostream>
-#include <sstream>
-#include <iomanip>
-
 
 using namespace std;
 
-// Static counters for each major
 int Student::serialCounters[3] = {0, 0, 0};
 
 // Default Constructor
-Student::Student()
+Student::Student() : Person()
 {
-    nationalId = "";
-    fullName = "";
     gender = Gender::Male;
-    phone = "";
     rank = 0;
     majorCode = 0;
     status = Status::Registered;
     studentId = "";
+    wantsDorm = false;
+
+    docs[0] = nullptr;
+    docs[1] = nullptr;
 }
 
 // Parameterized Constructor
@@ -32,37 +29,111 @@ Student::Student(
     Gender gender,
     const string& phone,
     int rank,
-    int majorCode
-) {
-    this->nationalId = nationalId;
-    this->fullName = fullName;
+    int majorCode,
+    bool wantsDorm
+) : Person(nationalId, fullName, phone) {
+
     this->gender = gender;
-    this->phone = phone;
     this->rank = rank;
     this->majorCode = majorCode;
     this->status = Status::Registered;
     this->studentId = "";
+    this->wantsDorm = wantsDorm;
+
+    docs[0] = nullptr;
+    docs[1] = nullptr;
 }
 
-// Getter Functions
-string Student::getNationalId() const
+// Copy Constructor
+Student::Student(const Student& other)
+    : Person(other) {
+
+    gender = other.gender;
+    rank = other.rank;
+    majorCode = other.majorCode;
+    status = other.status;
+    studentId = other.studentId;
+    wantsDorm = other.wantsDorm;
+
+    docs[0] = nullptr;
+    docs[1] = nullptr;
+
+    try
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            if (other.docs[i] != nullptr)
+            {
+                docs[i] = other.docs[i]->clone();
+            }
+        }
+    }
+    catch (...)
+    {
+        delete docs[0];
+        delete docs[1];
+        throw;
+    }
+}
+
+// Assignment Operator
+Student& Student::operator=(const Student& other)
 {
-    return nationalId;
+
+    if (this == &other)
+    {
+        return *this;
+    }
+
+    Document* newDocs[2] = {nullptr, nullptr};
+
+    try {
+        for (int i = 0; i < 2; i++)
+        {
+            if (other.docs[i] != nullptr)
+            {
+                newDocs[i] = other.docs[i]->clone();
+            }
+        }
+    }
+    catch (...)
+    {
+        delete newDocs[0];
+        delete newDocs[1];
+        throw;
+    }
+
+    delete docs[0];
+    delete docs[1];
+
+    docs[0] = newDocs[0];
+    docs[1] = newDocs[1];
+
+    setNationalId(other.getNationalId());
+    setFullName(other.getFullName());
+    setPhone(other.getPhone());
+
+    gender = other.gender;
+    rank = other.rank;
+    majorCode = other.majorCode;
+    status = other.status;
+    studentId = other.studentId;
+    wantsDorm = other.wantsDorm;
+
+    return *this;
 }
 
-string Student::getFullName() const
+// Destructor
+Student::~Student()
 {
-    return fullName;
+    delete docs[0];
+    delete docs[1];
 }
 
+// Getters
 Gender Student::getGender() const
 {
     return gender;
-}
-
-string Student::getPhone() const
-{
-    return phone;
 }
 
 int Student::getRank() const
@@ -85,25 +156,15 @@ string Student::getStudentId() const
     return studentId;
 }
 
-// Setter Functions
-void Student::setNationalId(const string& nationalId)
+bool Student::getWantsDorm() const
 {
-    this->nationalId = nationalId;
+    return wantsDorm;
 }
 
-void Student::setFullName(const string& fullName)
-{
-    this->fullName = fullName;
-}
-
+// Setters
 void Student::setGender(Gender gender)
 {
     this->gender = gender;
-}
-
-void Student::setPhone(const string& phone)
-{
-    this->phone = phone;
 }
 
 void Student::setRank(int rank)
@@ -116,17 +177,63 @@ void Student::setMajorCode(int majorCode)
     this->majorCode = majorCode;
 }
 
+void Student::setWantsDorm(bool wantsDorm)
+{
+    this->wantsDorm = wantsDorm;
+}
 
+// Document Management
+void Student::setDocument(int index, Document* document)
+{
+
+    if (index < 0 || index >= 2)
+    {
+        throw UniversityError("Invalid document index");
+    }
+
+    if (docs[index] == document)
+    {
+        return;
+    }
+
+    delete docs[index];
+    docs[index] = document;
+}
+
+Document* Student::getDocument(int index) const
+{
+
+    if (index < 0 || index >= 2)
+    {
+        throw UniversityError("Invalid document index");
+    }
+
+    return docs[index];
+}
+
+bool Student::hasValidDocuments() const
+{
+
+    for (int i = 0; i < 2; i++)
+    {
+
+        if (docs[i] == nullptr ||
+            !docs[i]->isValid(*this))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
 
 // Operator ==
-// Compare students by national ID
 bool Student::operator==(const Student& other) const
 {
-    return nationalId == other.nationalId;
+    return getNationalId() == other.getNationalId();
 }
 
 // Operator <
-// Compare students by entrance exam rank
 bool Student::operator<(const Student& other) const
 {
     return rank < other.rank;
@@ -135,36 +242,37 @@ bool Student::operator<(const Student& other) const
 // Operator <<
 ostream& operator<<(ostream& out, const Student& student)
 {
-    out << "Student ID: " << student.studentId
-        << " | Name: " << student.fullName
-        << " | National ID: " << student.nationalId
+
+    out << "Student ID: " << student.getStudentId()
+        << " | Name: " << student.getFullName()
+        << " | National ID: " << student.getNationalId()
         << " | Gender: "
-        << (student.gender == Gender::Male ? "Male" : "Female")
-        << " | Phone: " << student.phone
-        << " | Rank: " << student.rank
-        << " | Major Code: " << student.majorCode
+        << (student.getGender() == Gender::Male ? "Male" : "Female")
+        << " | Phone: " << student.getPhone()
+        << " | Rank: " << student.getRank()
+        << " | Major Code: " << student.getMajorCode()
         << " | Status: ";
 
-    
-        if (student.status == Status::Registered)
-        {
-            out << "Registered";
-        } 
-    
-        else if (student.status == Status::Confirmed)
-        {
-            out << "Confirmed";
-        }
-    
-        else
-        {
-            out << "Rejected";
-        }
-        return out;
+    if (student.getStatus() == Status::Registered)
+    {
+        out << "Registered";
+    }
+    else if (student.getStatus() == Status::Confirmed)
+    {
+        out << "Confirmed";
+    }
+    else
+    {
+        out << "Rejected";
+    }
+
+    out << " | Wants Dorm: "
+        << (student.getWantsDorm() ? "Yes" : "No");
+
+    return out;
 }
 
 // Generate Student ID
-
 void Student::generateStudentId()
 {
 
@@ -192,37 +300,44 @@ void Student::generateStudentId()
     studentId = "405" + to_string(majorCode) + number;
 }
 
-
+// Validation
 bool Student::isValidNationalId() const
 {
-    if (nationalId.length() != 10)
+
+    string id = getNationalId();
+
+    if (id.length() != 10)
     {
         return false;
     }
 
-    for (char c : nationalId)
+    for (char c : id)
     {
         if (c < '0' || c > '9')
         {
             return false;
         }
     }
+
     return true;
 }
 
 bool Student::isValidPhone() const
 {
-    if (phone.length() != 11)
+
+    string p = getPhone();
+
+    if (p.length() != 11)
     {
         return false;
     }
 
-    if (phone[0] != '0' || phone[1] != '9')
+    if (p[0] != '0' || p[1] != '9')
     {
         return false;
     }
 
-    for (char c : phone)
+    for (char c : p)
     {
         if (c < '0' || c > '9')
         {
@@ -235,17 +350,11 @@ bool Student::isValidPhone() const
 
 bool Student::isValidFullName() const
 {
-    if (fullName.empty())
-    {
-        return false;
-    }
 
-    if (fullName.find(',') != string::npos)
-    {
-        return false;
-    }
+    string name = getFullName();
 
-    return true;
+    return !name.empty() &&
+           name.find(',') == string::npos;
 }
 
 bool Student::isValidRank() const
@@ -255,19 +364,16 @@ bool Student::isValidRank() const
 
 bool Student::isValidMajorCode() const
 {
-
     return majorCode == 11 ||
            majorCode == 12 ||
            majorCode == 13;
 }
-
 
 bool Student::isValidGender() const
 {
     return gender == Gender::Male ||
            gender == Gender::Female;
 }
-
 
 bool Student::isValid() const
 {
@@ -279,7 +385,6 @@ bool Student::isValid() const
            isValidMajorCode() &&
            isValidGender();
 }
-
 
 bool Student::validate(string& errorMessage) const
 {
@@ -324,40 +429,16 @@ bool Student::validate(string& errorMessage) const
     return true;
 }
 
-
 void Student::validateOrThrow() const
 {
-    if (!isValidNationalId())
-    {
-        throw UniversityError("Invalid National ID");
-    }
 
-    if (!isValidPhone())
-    {
-        throw UniversityError("Invalid Phone Number");
-    }
+    string errorMessage;
 
-    if (!isValidFullName())
+    if (!validate(errorMessage))
     {
-        throw UniversityError("Invalid Full Name");
-    }
-
-    if (!isValidRank())
-    {
-        throw UniversityError("Invalid Rank");
-    }
-
-    if (!isValidMajorCode())
-    {
-        throw UniversityError("Invalid Major Code");
-    }
-
-    if (!isValidGender())
-    {
-        throw UniversityError("Invalid Gender");
+        throw UniversityError(errorMessage);
     }
 }
-
 
 // Confirm Student
 void Student::confirm()
@@ -370,6 +451,13 @@ void Student::confirm()
 
     validateOrThrow();
 
+    if (!hasValidDocuments())
+    {
+        throw UniversityError(
+            "Student documents are incomplete or invalid"
+        );
+    }
+
     generateStudentId();
 
     status = Status::Confirmed;
@@ -378,9 +466,17 @@ void Student::confirm()
 // Reject Student
 void Student::reject()
 {
+
     if (status == Status::Rejected)
     {
         throw UniversityError("Student is already rejected");
     }
+
     status = Status::Rejected;
+}
+
+// Role
+string Student::getRole() const
+{
+    return "Student";
 }

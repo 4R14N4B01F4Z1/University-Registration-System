@@ -4,6 +4,9 @@
 
 #include <string>
 #include <iostream>
+#include "Person.h"
+
+class Document;
 
 enum class Gender
 {
@@ -18,26 +21,25 @@ enum class Status
     Rejected
 };
 
-class Student
+class Student : public Person
 {
 
     private:
-    std::string nationalId;
-    std::string fullName;
     Gender gender;
-    std::string phone;
     int rank;
     int majorCode;
     Status status;
     std::string studentId;
+    bool wantsDorm;
 
     static int serialCounters[3];
 
+    Document* docs[2];
+
     void generateStudentId();
 
+
     public:
-    
-    // Constructors
     Student();
 
     Student(
@@ -46,28 +48,35 @@ class Student
         Gender gender,
         const std::string& phone,
         int rank,
-        int majorCode
+        int majorCode,
+        bool wantsDorm = false
     );
 
+    // Rule of Three
+    Student(const Student& other);
+    Student& operator=(const Student& other);
+    ~Student();
+
     // Getters
-    std::string getNationalId() const;
-    std::string getFullName() const;
     Gender getGender() const;
-    std::string getPhone() const;
     int getRank() const;
     int getMajorCode() const;
     Status getStatus() const;
     std::string getStudentId() const;
+    bool getWantsDorm() const;
 
     // Setters
-    void setNationalId(const std::string& nationalId);
-    void setFullName(const std::string& fullName);
     void setGender(Gender gender);
-    void setPhone(const std::string& phone);
     void setRank(int rank);
     void setMajorCode(int majorCode);
+    void setWantsDorm(bool wantsDorm);
 
-    // Operator Overloading
+    // Documents
+    void setDocument(int index, Document* document);
+    Document* getDocument(int index) const;
+    bool hasValidDocuments() const;
+
+    // Operators
     bool operator==(const Student& other) const;
     bool operator<(const Student& other) const;
 
@@ -75,24 +84,24 @@ class Student
         std::ostream& out,
         const Student& student
     );
-    
 
+    // Validation
     bool isValidNationalId() const;
     bool isValidPhone() const;
     bool isValidFullName() const;
     bool isValidRank() const;
     bool isValidMajorCode() const;
-
+    bool isValidGender() const;
     bool isValid() const;
 
-    bool isValidGender() const;
-
     bool validate(std::string& errorMessage) const;
-
     void validateOrThrow() const;
 
+    // Status Management
     void confirm();
     void reject();
+
+    std::string getRole() const override;
 };
 
 #endif
